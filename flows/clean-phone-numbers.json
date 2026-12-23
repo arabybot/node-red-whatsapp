@@ -1,0 +1,226 @@
+[
+    {
+        "id": "3e3e6b9dbb7acbd5",
+        "type": "tab",
+        "label": "Clean phone numbers",
+        "disabled": false,
+        "info": "Put your numbers in the first node, one in a line. COUNTRY is used for numbers written without a country code.",
+        "env": [
+            {
+                "name": "COUNTRY",
+                "value": "EG",
+                "type": "str"
+            }
+        ]
+    },
+    {
+        "id": "34078dcc2c1e71db",
+        "type": "comment",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "Numbers as people write them. COUNTRY in the tab is for numbers without a country code",
+        "info": "",
+        "x": 330,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "240216e8e62cbe70",
+        "type": "inject",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "The numbers",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "0100 123 4567\n+966 50 123 4567\n٠١٠٠١٢٣٤٥٦٧\n0501234567\n02 2794 1234",
+        "payloadType": "str",
+        "x": 130,
+        "y": 140,
+        "wires": [
+            [
+                "861db199980935a4"
+            ]
+        ]
+    },
+    {
+        "id": "861db199980935a4",
+        "type": "function",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "One by one",
+        "func": "// One number in a line, as people write them: 0100 123 4567, +966 50 123 4567, ٠٥٠١٢٣٤٥٦٧\nconst lines = String(msg.payload).split(/\\r?\\n|,|;/).map(line => line.trim()).filter(Boolean);\nconst seen = new Set();\nconst numbers = lines.filter(line => !seen.has(line) && seen.add(line));\n\nnumbers.forEach((written, index) => node.send({\n    written: written,\n    url: 'https://arabybot.com/api/v1/phone?number=' + encodeURIComponent(written) +\n        '&country=' + encodeURIComponent(env.get('COUNTRY')),\n    parts: { id: msg._msgid, index: index, count: numbers.length, type: 'array' }\n}));\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 310,
+        "y": 140,
+        "wires": [
+            [
+                "1b266df4ab18c2e9"
+            ]
+        ]
+    },
+    {
+        "id": "1b266df4ab18c2e9",
+        "type": "delay",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "50 a minute",
+        "pauseType": "rate",
+        "timeout": "5",
+        "timeoutUnits": "seconds",
+        "rate": "50",
+        "nbRateUnits": "1",
+        "rateUnits": "minute",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 490,
+        "y": 140,
+        "wires": [
+            [
+                "4eba7f1105e28e69"
+            ]
+        ]
+    },
+    {
+        "id": "4eba7f1105e28e69",
+        "type": "http request",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "Read the number",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 680,
+        "y": 140,
+        "wires": [
+            [
+                "65bb44e2e739be72"
+            ]
+        ]
+    },
+    {
+        "id": "65bb44e2e739be72",
+        "type": "function",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "What it is",
+        "func": "const n = msg.payload;\nif (msg.statusCode !== 200 || typeof n !== 'object') {\n    msg.payload = { written: msg.written, ok: false, reason: 'no answer (' + msg.statusCode + ')' };\n} else if (!n.valid) {\n    msg.payload = { written: msg.written, ok: false, reason: n.reason };\n} else {\n    msg.payload = {\n        written: msg.written, ok: true, number: n.e164, type: n.type, country: n.country.name,\n        network: n.network || null, whatsapp: n.whatsapp_link || null\n    };\n}\ndelete msg.headers;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 310,
+        "y": 220,
+        "wires": [
+            [
+                "274288788c9fbe1b"
+            ]
+        ]
+    },
+    {
+        "id": "274288788c9fbe1b",
+        "type": "join",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "All together",
+        "mode": "auto",
+        "build": "object",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "useparts": false,
+        "accumulate": false,
+        "timeout": "",
+        "count": "",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "x": 490,
+        "y": 220,
+        "wires": [
+            [
+                "70f707813975f9f4"
+            ]
+        ]
+    },
+    {
+        "id": "70f707813975f9f4",
+        "type": "function",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "Good and to fix",
+        "func": "const seen = new Set();\nconst good = [], bad = [];\nfor (const n of msg.payload) {\n    if (!n.ok) {\n        bad.push(n);\n    } else if (!seen.has(n.number)) {\n        seen.add(n.number);\n        good.push(n);\n    }\n}\nnode.status({ fill: bad.length ? 'yellow' : 'green', shape: 'dot', text: good.length + ' good, ' + bad.length + ' to fix' });\nreturn [{ payload: good }, { payload: bad }];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 680,
+        "y": 220,
+        "wires": [
+            [
+                "19545fd8de474023"
+            ],
+            [
+                "1cba90ec3be8ccf0"
+            ]
+        ]
+    },
+    {
+        "id": "19545fd8de474023",
+        "type": "debug",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "Good",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 870,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "1cba90ec3be8ccf0",
+        "type": "debug",
+        "z": "3e3e6b9dbb7acbd5",
+        "name": "To fix",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 870,
+        "y": 240,
+        "wires": []
+    }
+]

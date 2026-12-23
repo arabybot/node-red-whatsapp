@@ -1,0 +1,219 @@
+[
+    {
+        "id": "c0c1b52518d76048",
+        "type": "tab",
+        "label": "WhatsApp alert",
+        "disabled": false,
+        "info": "Double-click this tab and fill ARABYBOT_KEY and ALERT_TO. The template needs two variables: the title and the details.",
+        "env": [
+            {
+                "name": "ARABYBOT_KEY",
+                "value": "",
+                "type": "cred"
+            },
+            {
+                "name": "ALERT_TO",
+                "value": "",
+                "type": "str"
+            },
+            {
+                "name": "TEMPLATE",
+                "value": "server_alert",
+                "type": "str"
+            },
+            {
+                "name": "TEMPLATE_LANGUAGE",
+                "value": "en",
+                "type": "str"
+            }
+        ]
+    },
+    {
+        "id": "9739b7fcd8c2cab2",
+        "type": "comment",
+        "z": "c0c1b52518d76048",
+        "name": "1. Double-click the tab: send key, number, template",
+        "info": "",
+        "x": 230,
+        "y": 60,
+        "wires": []
+    },
+    {
+        "id": "8db9151d186748b3",
+        "type": "comment",
+        "z": "c0c1b52518d76048",
+        "name": "2. Any flow can send here with a link out node: msg.payload, and if you like msg.title and msg.to",
+        "info": "",
+        "x": 370,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "b36d6836328eb13d",
+        "type": "inject",
+        "z": "c0c1b52518d76048",
+        "name": "Send a test",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "The shop does not answer",
+        "payloadType": "str",
+        "x": 130,
+        "y": 180,
+        "wires": [
+            [
+                "fe19631fdee4cc47"
+            ]
+        ]
+    },
+    {
+        "id": "eda3460b188a7853",
+        "type": "link in",
+        "z": "c0c1b52518d76048",
+        "name": "Send a WhatsApp alert",
+        "links": [],
+        "x": 125,
+        "y": 240,
+        "wires": [
+            [
+                "fe19631fdee4cc47"
+            ]
+        ]
+    },
+    {
+        "id": "fe19631fdee4cc47",
+        "type": "function",
+        "z": "c0c1b52518d76048",
+        "name": "Write the message",
+        "func": "// Takes msg.payload (the text), and if you like msg.title and msg.to.\nconst key = String(env.get('ARABYBOT_KEY') || '').trim();\nconst to = String(msg.to || env.get('ALERT_TO') || '').replace(/\\D/g, '').replace(/^00/, '');\n\nif (!key) {\n    node.error('Double-click the tab and paste your ArabyBot send key in ARABYBOT_KEY', msg);\n    return null;\n}\nif (to.length < 8) {\n    node.error('Write the number in ALERT_TO or msg.to with its country code, such as 201001234567', msg);\n    return null;\n}\n\n// WhatsApp refuses line breaks, tabs and long runs of spaces inside a template's variable.\nfunction line(value, max) {\n    const text = (typeof value === 'object' ? JSON.stringify(value) : String(value))\n        .trim().replace(/\\s*[\\r\\n]+\\s*/g, '; ').replace(/\\s+/g, ' ');\n    const letters = Array.from(text);\n    return letters.length > max ? letters.slice(0, max - 1).join('') + '…' : text || '-';\n}\n\nconst body = {\n    to: to,\n    template: env.get('TEMPLATE'),\n    variables: [line(msg.title || msg.topic || 'Node-RED', 120), line(msg.payload, 600)],\n    // The same reference is never sent twice, so trying again after a failure is safe.\n    reference: msg.reference || 'node-red-' + msg._msgid\n};\nif (env.get('TEMPLATE_LANGUAGE')) {\n    body.language = env.get('TEMPLATE_LANGUAGE');\n}\n\nmsg.attempt = 1;\nmsg.alert = body;\nmsg.payload = body;\nmsg.headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 310,
+        "y": 180,
+        "wires": [
+            [
+                "a26cbcdaabcca50b"
+            ]
+        ]
+    },
+    {
+        "id": "a26cbcdaabcca50b",
+        "type": "http request",
+        "z": "c0c1b52518d76048",
+        "name": "ArabyBot",
+        "method": "POST",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "https://app.arabybot.com/api/v1/messages/template",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 500,
+        "y": 180,
+        "wires": [
+            [
+                "5c72d23d7d09b74b"
+            ]
+        ]
+    },
+    {
+        "id": "5c72d23d7d09b74b",
+        "type": "function",
+        "z": "c0c1b52518d76048",
+        "name": "What came back",
+        "func": "// Outputs: 1 sent, 2 try again in a minute, 3 refused.\nconst status = Number(msg.statusCode) || 0;\nconst answer = typeof msg.payload === 'object' && msg.payload ? msg.payload : {};\ndelete msg.headers;\n\nif (status === 200 || status === 202) {\n    // 202: WhatsApp did not confirm in time. The message may have arrived, so it must not go again.\n    node.status({ fill: 'green', shape: 'dot', text: status === 200 ? 'sent' : 'not confirmed yet' });\n    msg.payload = { sent: status === 200, to: msg.alert.to, reference: msg.alert.reference };\n    return [msg, null, null];\n}\nif ((status === 0 || status === 429 || status >= 500) && msg.attempt < 3) {\n    node.status({ fill: 'yellow', shape: 'ring', text: 'attempt ' + msg.attempt + ' failed' });\n    msg.attempt += 1;\n    msg.payload = msg.alert;\n    msg.headers = { Authorization: 'Bearer ' + String(env.get('ARABYBOT_KEY')).trim(), 'Content-Type': 'application/json' };\n    return [null, msg, null];\n}\nconst reason = answer.error_code ? answer.error_code + ': ' + answer.message_en : 'no answer (' + (msg.statusCode || 'network') + ')';\nnode.status({ fill: 'red', shape: 'dot', text: answer.error_code || 'failed' });\nmsg.payload = { sent: false, to: msg.alert.to, reference: msg.alert.reference, reason: reason };\nreturn [null, null, msg];",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 680,
+        "y": 180,
+        "wires": [
+            [
+                "78d1d545e0856a8b"
+            ],
+            [
+                "9ef4450b2e6bbe62"
+            ],
+            [
+                "5fb61e18dc3f2b26"
+            ]
+        ]
+    },
+    {
+        "id": "9ef4450b2e6bbe62",
+        "type": "delay",
+        "z": "c0c1b52518d76048",
+        "name": "One minute",
+        "pauseType": "delay",
+        "timeout": "60",
+        "timeoutUnits": "seconds",
+        "rate": "1",
+        "nbRateUnits": "1",
+        "rateUnits": "second",
+        "randomFirst": "1",
+        "randomLast": "5",
+        "randomUnits": "seconds",
+        "drop": false,
+        "allowrate": false,
+        "outputs": 1,
+        "x": 500,
+        "y": 260,
+        "wires": [
+            [
+                "a26cbcdaabcca50b"
+            ]
+        ]
+    },
+    {
+        "id": "78d1d545e0856a8b",
+        "type": "debug",
+        "z": "c0c1b52518d76048",
+        "name": "Sent",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 870,
+        "y": 140,
+        "wires": []
+    },
+    {
+        "id": "5fb61e18dc3f2b26",
+        "type": "debug",
+        "z": "c0c1b52518d76048",
+        "name": "Refused",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 880,
+        "y": 220,
+        "wires": []
+    }
+]
